@@ -109,7 +109,7 @@ class AgentConfig:
     # Mutates the per-turn message COPY to add ephemeral context (RAG/memory/plugin).
     # ISOLATION IS ENFORCED: run() hands this a DEEP COPY of the history (loop.run),
     # so any mutation — reassign OR in-place .append/+= — stays in the throwaway API
-    # view and CANNOT leak into canonical/persisted history. (CLAUDE.md Gotcha 17 / L8.)
+    # view and CANNOT leak into canonical/persisted history. (Cache-prefix invariant L8.)
     inject_ephemeral: Callable[[list[dict[str, Any]]], None] | None = None
     max_workers: int = DEFAULT_MAX_WORKERS
     # streamed text deltas → live UIs (ACP AgentMessageChunk). None = no streaming.
