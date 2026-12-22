@@ -1,4 +1,4 @@
-"""Cache-prefix stability invariants — the audited guarantees (CLAUDE.md Gotcha 17).
+"""Cache-prefix stability invariants — the audited guarantees (invariant L8).
 
 These lock down the 7 properties a stable prompt-cache prefix depends on. They are
 EMPIRICAL: each runs the real loop / provider / store code and inspects bytes, not
@@ -59,7 +59,7 @@ def test_inplace_mutation_is_isolated():
     """L8 ELEVATED: the loop hands hooks/injectors a DEEP copy, so even an in-place
     mutation of a nested content list cannot leak into canonical history. Isolation is
     now enforced structurally, not a documented contract. (If this regresses — leak
-    reappears — the loop stopped deep-copying per turn: see CLAUDE.md Gotcha 17 / L8.)"""
+    reappears — the loop stopped deep-copying per turn: see invariant L8.)"""
     canonical = [{"role": "user", "content": [{"type": "text", "text": "hi"}]}]
     before = copy.deepcopy(canonical)
 

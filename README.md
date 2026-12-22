@@ -100,8 +100,7 @@ python -m pip install -e ".[dev,acp]"
 
 ## Architecture
 
-Three extension seams around a frozen loop. See [CLAUDE.md](CLAUDE.md) for the full design (the
-three laws, the loop contract, type contracts, and the research it's distilled from).
+Three extension seams (providers, tools, hooks) around a frozen core loop:
 
 ```
 src/harness/

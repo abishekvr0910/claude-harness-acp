@@ -235,7 +235,7 @@ consistent on the next resume** — a tool_use orphaned by the crash is reconcil
 synthetic result by `core/loop.py::reconcile_dangling_tool_calls` (called in `run()`, the
 CLI resume path, and the ACP `prompt`/`session/load` path). So mid-turn death is no longer
 just "acceptable" — it's recovered. Persistence is also fail-closed (persist-before-append/
-execute). See the core CLAUDE.md Gotchas 18–19.
+execute).
 
 **Known ceiling — single session per client (descoped-D: parallel adapters).** `acp-client.ts`
 holds ONE `session` slot; `createHarnessAcp` reuses one client across `runAttempt` calls.

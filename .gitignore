@@ -27,3 +27,17 @@ desktop.ini
 # secrets (none live here, but never let one slip in)
 .env
 *.token.json
+
+# AI-assistant instructions and agent handoffs stay local; never publish them.
+AGENTS.md
+CLAUDE.md
+CODEX.md
+GEMINI.md
+HANDOFF.md
+HANDOVER.md
+.claude/
+.codex/
+.gemini/
+.cursor/
+.opencode/
+.cursorrules
