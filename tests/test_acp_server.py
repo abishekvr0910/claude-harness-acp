@@ -94,7 +94,7 @@ def test_prompt_streams_chunks_and_returns_end_turn():
         agent = HarnessAgent(provider=prov, tools=[echo_tool()], bridge=AsyncBridge(loop))
         agent.on_connect(client)
         sid = _run(agent.new_session(cwd="/tmp"), loop).session_id
-        resp = _run(agent.prompt([acp.text_block("hi")], sid), loop)
+        resp = _run(agent.prompt([schema.TextContentBlock(text="hi")], sid), loop)
         assert resp.stop_reason == "end_turn"
         # the streamed text reached the editor as AgentMessageChunk updates
         chunk_texts = [
@@ -122,7 +122,7 @@ def test_prompt_with_gated_tool_relays_permission_and_holds_invariant():
         agent = HarnessAgent(provider=prov, tools=[bash], bridge=AsyncBridge(loop))
         agent.on_connect(client)
         sid = _run(agent.new_session(cwd="/tmp"), loop).session_id
-        resp = _run(agent.prompt([acp.text_block("list files")], sid), loop)
+        resp = _run(agent.prompt([schema.TextContentBlock(text="list files")], sid), loop)
         assert resp.stop_reason == "end_turn"
         assert len(client.permission_calls) == 1  # relayed exactly once
         # invariant: the tool_result is present in the session history
@@ -153,7 +153,7 @@ def test_denied_permission_produces_error_result_not_crash():
         agent = HarnessAgent(provider=prov, tools=[bash], bridge=AsyncBridge(loop))
         agent.on_connect(client)
         sid = _run(agent.new_session(cwd="/tmp"), loop).session_id
-        _run(agent.prompt([acp.text_block("delete everything")], sid), loop)
+        _run(agent.prompt([schema.TextContentBlock(text="delete everything")], sid), loop)
         sess = agent._sessions[sid]
         results = [
             b for m in sess.messages if m["role"] == "user"
@@ -180,7 +180,7 @@ def test_cancel_sets_token_and_reports_cancelled():
         agent = HarnessAgent(provider=Blocker(), tools=[echo_tool()], bridge=AsyncBridge(loop))
         agent.on_connect(FakeClient())
         sid = _run(agent.new_session(cwd="/tmp"), loop).session_id
-        fut = asyncio.run_coroutine_threadsafe(agent.prompt([acp.text_block("go")], sid), loop)
+        fut = asyncio.run_coroutine_threadsafe(agent.prompt([schema.TextContentBlock(text="go")], sid), loop)
         time.sleep(0.05)
         _run(agent.cancel(sid), loop)
         resp = fut.result(timeout=5)
@@ -211,14 +211,14 @@ def test_compression_runs_at_acp_session_boundary():
         client = FakeClient()
         agent.on_connect(client)
         sid = _run(agent.new_session(cwd="/tmp"), loop).session_id
-        _run(agent.prompt([acp.text_block("one")], sid), loop)
-        _run(agent.prompt([acp.text_block("two")], sid), loop)
+        _run(agent.prompt([schema.TextContentBlock(text="one")], sid), loop)
+        _run(agent.prompt([schema.TextContentBlock(text="two")], sid), loop)
         # third prompt: inject high token usage via a provider whose Response carries it
         agent._provider = _streaming_provider(
             [Response(content=[TextContent("c")], tool_calls=[], stop_reason="end_turn", usage=Usage(input_tokens=80))]
         )
         n_before = len(agent._sessions[sid].messages)
-        _run(agent.prompt([acp.text_block("three")], sid), loop)
+        _run(agent.prompt([schema.TextContentBlock(text="three")], sid), loop)
         # compression should have folded earlier turns into a summary
         flat = " ".join(
             b.get("text", "")
@@ -246,18 +246,21 @@ def test_per_session_model_via_meta_advertises_validates_and_selects_provider():
         default_model="opus",
     )
 
-    # default session (no _meta): advertises models, current = default, drives base
+    # default session (no _meta): advertises models via config_options, current = default, drives base
     ns = asyncio.run(agent.new_session(cwd="/tmp"))
-    assert ns.models is not None
-    assert [m.model_id for m in ns.models.available_models] == ["opus", "haiku"]
-    assert ns.models.current_model_id == "opus"
+    assert ns.config_options is not None
+    model_opt = next(o for o in ns.config_options if o.category == "model")
+    assert [o.value for o in model_opt.options] == ["opus", "haiku"]
+    assert model_opt.current_value == "opus"
     assert agent._provider_for(agent._sessions[ns.session_id]) is base
 
     # model selected via _meta (arrives as a `modelId` kwarg) -> session binds it,
     # advertised current follows, and the matching provider is selected
     ns2 = asyncio.run(agent.new_session(cwd="/tmp", modelId="haiku"))
     assert agent._sessions[ns2.session_id].model == "haiku"
-    assert ns2.models.current_model_id == "haiku"
+    assert ns2.config_options is not None
+    model_opt2 = next(o for o in ns2.config_options if o.category == "model")
+    assert model_opt2.current_value == "haiku"
     assert agent._provider_for(agent._sessions[ns2.session_id]) is alt
 
     # unsupported id is rejected loudly (never forwarded to the provider/API)

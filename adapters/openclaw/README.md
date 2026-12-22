@@ -27,7 +27,7 @@ large, platform-specific, and harder to audit). You provide Python:
 Once published:
 
 ```bash
-openclaw plugins install clawhub:<owner>/openclaw-harness-acp
+openclaw plugins install clawhub:abishekvr0910/openclaw-harness-acp
 ```
 
 During the launch cutover, npm install also works: `openclaw plugins install npm:openclaw-harness-acp`.

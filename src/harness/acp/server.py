@@ -10,7 +10,7 @@ Implemented methods (wire ← pythonic):
   initialize ← initialize, session/new ← new_session, session/prompt ← prompt,
   session/cancel ← cancel, session/close ← close_session.
 
-Verified against agent-client-protocol 0.10.1 (PROTOCOL_VERSION=1).
+Verified against agent-client-protocol 1.x (PROTOCOL_VERSION=1).
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from typing import Any
 import acp
 from acp import schema
 
+from harness import __version__
 from harness.acp import events
 from harness.acp.bridge import AsyncBridge
 from harness.core.context import Compressor
@@ -100,7 +101,7 @@ class HarnessAgent(acp.Agent):
         return acp.InitializeResponse(
             protocol_version=acp.PROTOCOL_VERSION,
             agent_capabilities=schema.AgentCapabilities(),
-            agent_info=schema.Implementation(name="harness", version="0.0.1"),
+            agent_info=schema.Implementation(name="harness", version=__version__),
             auth_methods=[],
         )
 
@@ -118,14 +119,22 @@ class HarnessAgent(acp.Agent):
         if model is not None and self._available_models and model not in self._available_models:
             raise acp.RequestError.invalid_params(f"unsupported model: {model}")
 
-    def _model_state(self, current: str | None):
-        """Advertise selectable models so an editor can discover valid ids."""
+    def _config_options(self, current: str | None) -> list[schema.SessionConfigOptionSelect] | None:
+        """Advertise selectable models via ACP session config options."""
         if not self._available_models:
             return None
-        return schema.SessionModelState(
-            available_models=[schema.ModelInfo(model_id=m, name=m) for m in self._available_models],
-            current_model_id=current or self._available_models[0],
-        )
+        return [
+            schema.SessionConfigOptionSelect(
+                id="model",
+                name="Model",
+                category="model",
+                current_value=current or self._available_models[0],
+                options=[
+                    schema.SessionConfigSelectOption(value=m, name=m)
+                    for m in self._available_models
+                ],
+            )
+        ]
 
     async def new_session(self, cwd: str, **kwargs) -> acp.NewSessionResponse:
         # Per-session model arrives via _meta on session/new (the stable ACP
@@ -139,7 +148,7 @@ class HarnessAgent(acp.Agent):
         # Persist the session header (system byte-for-byte) so a restart can resume it.
         if self._store is not None:
             self._store.create_session(sid, self._system, model=model)
-        return acp.NewSessionResponse(session_id=sid, models=self._model_state(model))
+        return acp.NewSessionResponse(session_id=sid, config_options=self._config_options(model))
 
     async def load_session(self, cwd: str, session_id: str, **kwargs) -> acp.LoadSessionResponse:
         """Store-backed recovery (stable ACP `session/load`): a fresh process restores
@@ -160,7 +169,7 @@ class HarnessAgent(acp.Agent):
             system=system,
             messages=self._store.load_messages(session_id),
         )
-        return acp.LoadSessionResponse(models=self._model_state(model))
+        return acp.LoadSessionResponse(config_options=self._config_options(model))
 
     async def cancel(self, session_id: str, **kwargs) -> None:
         # Pure threading.Event — no bridge needed; the worker sees it cooperatively.

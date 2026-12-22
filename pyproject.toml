@@ -7,12 +7,12 @@ build-backend = "hatchling.build"
 # OpenClaw adapter spawns `python -m harness.acp.server`. Availability of this name on
 # PyPI must be confirmed at publish time (deferred external check, like the API key).
 name = "claude-harness-acp"
-version = "0.0.1"
+version = "0.1.0"
 description = "A universal ACP coding agent — a Claude-first tool-calling loop any ACP host can drive (and you can embed)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "abishekvr09" }]
+authors = [{ name = "Abishek Venkateswari Ramesh" }]
 keywords = [
     "agent", "llm", "claude", "anthropic", "coding-agent", "tool-calling",
     "acp", "agent-client-protocol", "acp-agent", "mcp", "openclaw",
@@ -30,19 +30,20 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]
 
-# [project.urls]
-# TODO(publish): set to the public GitHub repo before PyPI/ClawHub publish (ClawHub requires a
-# public repo). Don't ship a guessed URL — fill these in at publish time, with the key + dist-name check.
-# Homepage = "https://github.com/<owner>/<repo>"
-# Repository = "https://github.com/<owner>/<repo>"
-
 dependencies = [
     "anthropic>=0.40",
+    "agent-client-protocol>=1.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/abishekvr0910/claude-harness-acp"
+Repository = "https://github.com/abishekvr0910/claude-harness-acp"
+Issues = "https://github.com/abishekvr0910/claude-harness-acp/issues"
+
 [project.optional-dependencies]
-acp = ["agent-client-protocol>=0.10"]
-dev = ["pytest>=8", "pytest-cov>=5", "agent-client-protocol>=0.10"]
+# Kept as a no-op extra for backward compatibility with existing [acp] install commands.
+acp = []
+dev = ["pytest>=8", "pytest-cov>=5"]
 
 [project.scripts]
 harness = "harness.cli:main"

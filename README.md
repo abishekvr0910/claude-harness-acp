@@ -47,8 +47,8 @@ any ACP client at the `harness-acp` command — it implements the standard ACP m
 
 ```bash
 # Install from source (this repo) — works today:
-git clone <this-repo> && cd harness
-pip install -e ".[acp]"            # provides the `harness-acp` command
+git clone https://github.com/abishekvr0910/claude-harness-acp.git && cd claude-harness-acp
+pip install -e .                   # installs ACP runtime + `harness-acp` command
 # (once published to PyPI this becomes a one-liner: pip install claude-harness-acp)
 
 export ANTHROPIC_API_KEY=sk-ant-…  # bring your own key
@@ -92,10 +92,10 @@ final = agent.run(messages)
 print(final.content[0].text)
 ```
 
-Install for development (editable, with dev + acp extras):
+Install for development (editable, with test tooling):
 
 ```bash
-python -m pip install -e ".[dev,acp]"
+python -m pip install -e ".[dev]"
 ```
 
 ## Architecture

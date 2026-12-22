@@ -101,7 +101,7 @@ def test_acp_session_persists_and_resumes_in_a_fresh_agent():
 
         a1 = _agent(loop, store, [assistant_text("hi there")])
         sid = _run(a1.new_session(cwd="/tmp"), loop).session_id
-        _run(a1.prompt([acp.text_block("hello")], sid), loop)
+        _run(a1.prompt([acp.schema.TextContentBlock(text="hello")], sid), loop)
         assert len(store.load_messages(sid)) == 2  # user + assistant persisted
 
         # a FRESH process: new agent, same store, no in-memory carryover
@@ -112,7 +112,7 @@ def test_acp_session_persists_and_resumes_in_a_fresh_agent():
         assert len(a2._sessions[sid].messages) == 2          # history restored
         assert a2._sessions[sid].system == "You are a coding agent."  # system byte-for-byte
 
-        _run(a2.prompt([acp.text_block("more")], sid), loop)
+        _run(a2.prompt([acp.schema.TextContentBlock(text="more")], sid), loop)
         assert len(store.load_messages(sid)) == 4            # conversation continued durably
 
 
@@ -145,7 +145,7 @@ def test_acp_resume_reconciles_an_interrupted_turn():
 
         a = _agent(loop, store, [assistant_text("ok")])
         _run(a.load_session(cwd="/tmp", session_id="crashed"), loop)
-        _run(a.prompt([acp.text_block("did it work?")], "crashed"), loop)
+        _run(a.prompt([acp.schema.TextContentBlock(text="did it work?")], "crashed"), loop)
 
         # the orphan was reconciled and persisted — a third restart loads clean
         assert _dangling(store.load_messages("crashed")) == []
@@ -171,7 +171,7 @@ def test_acp_prompt_wires_tool_timeout_into_agent():
             a = _agent(loop, store, [assistant_text("hi")])
             sid = _run(a.new_session(cwd="/tmp"), loop).session_id
             with patch.object(Agent, "__init__", spy_init):
-                _run(a.prompt([acp.text_block("go")], sid), loop)
+                _run(a.prompt([acp.schema.TextContentBlock(text="go")], sid), loop)
         assert captured["tool_timeout"] == 900.0
     finally:
         if old is not None:
