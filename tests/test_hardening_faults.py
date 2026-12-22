@@ -234,7 +234,7 @@ def test_broken_pipe_on_session_update_does_not_wedge_or_corrupt():
         )
         agent.on_connect(_BrokenPipeClient())
         sid = asyncio.run_coroutine_threadsafe(agent.new_session(cwd="/tmp"), loop).result(5).session_id
-        resp = asyncio.run_coroutine_threadsafe(agent.prompt([acp.text_block("hi")], sid), loop).result(5)
+        resp = asyncio.run_coroutine_threadsafe(agent.prompt([acp.schema.TextContentBlock(text="hi")], sid), loop).result(5)
         assert resp.stop_reason == "end_turn"                 # prompt completed despite write failures
         sess = agent._sessions[sid]
         assert any(m["role"] == "assistant" for m in sess.messages)  # session intact, not corrupt

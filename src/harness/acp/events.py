@@ -1,15 +1,14 @@
 """Mapping harness types → ACP `session_update` payloads and tool kinds.
 
-Thin, dependency-isolating layer over the `agent-client-protocol` SDK helpers, so
+Thin, dependency-isolating layer over the `agent-client-protocol` SDK schema types, so
 the rest of the harness never imports `acp` directly and the pinned method/shape
-knowledge lives in one place. (Verified against agent-client-protocol 0.10.1.)
+knowledge lives in one place. (Verified against agent-client-protocol 1.x.)
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-import acp
 from acp import schema
 
 from harness.core.types import ToolCall, ToolResult
@@ -51,18 +50,18 @@ def map_stop_reason(internal: str) -> str:
 
 def message_chunk(text: str) -> Any:
     """An AgentMessageChunk update for streamed assistant text."""
-    return acp.update_agent_message_text(text)
+    return schema.AgentMessageChunk(content=schema.TextContentBlock(text=text))
 
 
 def thought_chunk(text: str) -> Any:
-    return acp.update_agent_thought_text(text)
+    return schema.AgentThoughtChunk(content=schema.TextContentBlock(text=text))
 
 
 # ToolCallStatus / ToolKind / PermissionOptionKind are Literal string aliases in
 # the SDK (not enums) — pass the string values directly.
 def tool_call_start(call: ToolCall, kind: str) -> Any:
     """A ToolCallStart update (status=in_progress) when a tool begins."""
-    return acp.start_tool_call(
+    return schema.ToolCallStart(
         tool_call_id=call.id,
         title=call.name,
         kind=kind,
@@ -77,10 +76,14 @@ def tool_call_done(call: ToolCall, result: ToolResult) -> Any:
     text = " ".join(
         getattr(b, "text", "") for b in result.content if getattr(b, "type", None) == "text"
     )
-    return acp.update_tool_call(
+    return schema.ToolCallProgress(
         tool_call_id=call.id,
         status=status,
-        content=[acp.tool_content(acp.text_block(text))] if text else None,
+        content=(
+            [schema.ContentToolCallContent(content=schema.TextContentBlock(text=text))]
+            if text
+            else None
+        ),
     )
 
 

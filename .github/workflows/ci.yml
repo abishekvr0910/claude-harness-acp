@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    name: Python tests (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+        python-version: [ "3.11", "3.12" ]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install package with dev extras
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Run offline pytest suite
+        run: python -m pytest -q
+
+      - name: Build sdist and wheel (Ubuntu py3.12)
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: |
+          python -m pip install build
+          python -m build
+
+  openclaw-adapter:
+    name: OpenClaw adapter (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (for ACP subprocess probes)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python harness
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: adapters/openclaw/package-lock.json
+
+      - name: Install adapter dependencies
+        working-directory: adapters/openclaw
+        run: npm ci
+
+      - name: Typecheck and build adapter
+        working-directory: adapters/openclaw
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Run offline ($0) wire and resolution probes
+        working-directory: adapters/openclaw
+        run: |
+          node probe-python-resolve.mjs
+          node probe.mjs
+          node probe-roundtrip-fake.mjs
+
+      - name: Verify npm package tarball contents (dry run)
+        working-directory: adapters/openclaw
+        run: npm pack --dry-run
