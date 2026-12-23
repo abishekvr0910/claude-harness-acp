@@ -1,79 +1,74 @@
 # claude-harness-acp
 
 A **universal ACP coding agent** — a focused, Claude-first tool-calling loop that **any
-[ACP](https://agentclientprotocol.com)-capable host can drive**, and that you can also embed
-directly as a Python library. Not a multi-channel assistant; a dev/coding agent core with a
-clean plugin API for **tools**, **providers**, and **hooks**.
+[ACP](https://agentclientprotocol.com)-capable host can drive**, and that you can also run from
+the CLI or embed directly as a Python library.
 
-The universality lives at the protocol: the agent is a standard ACP agent with **zero host
-coupling**, so any ACP client (editors like Zed, or a host plugin) drives the *same* artifact.
-OpenClaw is the first flagship integration (a thin adapter in [`adapters/openclaw/`](adapters/openclaw/)),
-but it is one consumer, not a dependency.
+The universality lives at the protocol: the agent serves standard ACP (`agent-client-protocol>=1.0`,
+JSON-RPC over stdio) with **zero host coupling**, so any ACP client (such as Zed or an adapter
+plugin) drives the same artifact. OpenClaw is the first adapter in
+[`adapters/openclaw/`](adapters/openclaw/), not a runtime dependency.
 
-> Status: **Phase 3 feature-complete** — core loop, Claude provider, 5 tools, hooks, SQLite
-> store, tool-call repair, compression, ACP server, CLI, and MCP client (**155 tests**).
-> The OpenClaw adapter is built and **wire-verified** (TS ↔ Python over ACP, `tsc`-green vs the
-> real SDKs; a deterministic $0 fake round-trip #1–#7 covers streaming, the tool_result
-> invariant, model propagation, trust-floor rejection, and cancellation across the wire). Phase 4
-> packaging is **built + verified offline** (locate-not-bundle); the real-API smoke gate (held) and
-> ClawHub/PyPI publish remain.
->
-> **Hardened (adversarial):** per-turn deepcopy isolation, crash-resume reconciliation of
-> interrupted tool calls, fail-closed persistence, store-backed recovery (CLI `--session-id`
-> + ACP `session/load`), and the tool_result invariant under timeout / cancel / denial /
-> exception / SIGINT / provider-disconnect (+ a `tool_timeout` backstop) — all probe/test-proven.
+## Quickstart
 
-## Why it exists
-
-Most agent loops get three things subtly wrong. This one is built around them — that's the trust story:
-
-1. **One `tool_result` per `tool_use` — always.** Denial, cancellation, and tool exceptions each
-   emit a synthetic error result. Skipping one 400s the next API call. The loop makes this
-   structural, not a thing you remember.
-2. **Prompt caching is sacred.** Tool *declarations* are frozen per conversation; the system prompt
-   is byte-stable and restored from the session store; cache breakpoints slide over the last 3
-   messages. Context only ever mutates via compression at a session boundary.
-3. **Tool-call repair is first-class.** Models emit tool calls as prose (bracket / Harmony /
-   XML-ish) and with wrongly-typed args. Repair + coercion run in the loop before approval hooks
-   see the call.
-
-## Two ways to use it
-
-### 1. Drive it over ACP — any host (the universal path)
-
-The agent serves the Agent Client Protocol (JSON-RPC over stdio). Install the package, then point
-any ACP client at the `harness-acp` command — it implements the standard ACP methods (`initialize`,
-`session/new`, `session/prompt`, `session/cancel`, `session/close`):
+### 1. Install
 
 ```bash
-# Install from source (this repo) — works today:
-git clone https://github.com/abishekvr0910/claude-harness-acp.git && cd claude-harness-acp
-pip install -e .                   # installs ACP runtime + `harness-acp` command
-# (once published to PyPI this becomes a one-liner: pip install claude-harness-acp)
+# From source (works before PyPI publication):
+git clone https://github.com/abishekvr0910/claude-harness-acp.git
+cd claude-harness-acp
+python -m pip install -e .
 
-export ANTHROPIC_API_KEY=sk-ant-…  # bring your own key
-harness-acp                        # serves ACP over stdio; an ACP client spawns this
+# Once v0.1.0 is published to PyPI:
+# pip install claude-harness-acp
 ```
 
-- **ACP-native editors** (Zed, other ACP hosts) connect directly — no adapter, no glue. Configure
-  your editor's ACP agent command as `harness-acp`.
-- **OpenClaw** drives it through the flagship adapter (`adapters/openclaw/`), which spawns the same
-  `harness-acp` and translates OpenClaw's `AgentHarness` contract ↔ ACP. See its
-  [README](adapters/openclaw/README.md).
-- The per-attempt **model** rides in `session/new`'s `_meta` (the stable ACP channel); the agent
-  validates it against its supported models and **fails closed** on anything unadvertised.
+Set your Anthropic API key:
 
-There is no per-host plugin to maintain: the universality is the protocol. A host needs a thin
-adapter *only* if it has its own plugin model (like OpenClaw); ACP-native hosts need nothing.
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+```
 
-### 2. Embed it as a Python library
+### 2. Run directly from the CLI
+
+```bash
+# Single task (defaults to claude-opus-4-8; aliases: opus, sonnet, haiku)
+harness "Summarize the repository layout and list the main entry points"
+
+# Choose a model, persist to a named SQLite session, and resume later
+harness --model sonnet --db harness.db "Inspect src/harness/cli.py and suggest tests"
+harness --session-id <session-id> --db harness.db "Implement the first test"
+
+# Attach external MCP tools from an mcpServers JSON file
+harness --mcp mcp.json "List available MCP tools"
+```
+
+Gated tools (`edit`, `bash`) prompt interactively on a TTY and default to deny in non-TTY
+contexts unless `--yes` is passed. Run `harness --help` for all flags.
+
+### 3. Drive it over ACP (any ACP host)
+
+Point any ACP-capable client at the `harness-acp` stdio command:
+
+```bash
+harness-acp
+```
+
+Implemented ACP methods: `initialize`, `session/new`, `session/load`, `session/prompt`,
+`session/cancel`, and `session/close`. Per-session model selection rides in `session/new`'s
+`_meta` (validated fail-closed against supported models: `claude-opus-4-8`, `claude-sonnet-4-6`,
+`claude-haiku-4-5`).
+
+For OpenClaw, see [`adapters/openclaw/README.md`](adapters/openclaw/README.md).
+
+### 4. Embed as a Python library
 
 ```python
 from harness.core.loop import Agent, AgentConfig
-from harness.providers import ClaudeProvider
-from harness.tools import default_tools
 from harness.hooks import from_tools
+from harness.providers import ClaudeProvider
 from harness.session import SessionStore
+from harness.tools import default_tools
 
 tools = default_tools()                       # read, edit, bash, glob, grep
 store = SessionStore("harness.db")            # SQLite + WAL
@@ -87,43 +82,51 @@ agent = Agent(AgentConfig(
     persist=store.persist_fn("s1"),
 ))
 
-messages = [{"role": "user", "content": [{"type": "text", "text": "bump VERSION to 0.1.0"}]}]
+messages = [{"role": "user", "content": [{"type": "text", "text": "Summarize pyproject.toml"}]}]
 final = agent.run(messages)
 print(final.content[0].text)
 ```
 
-Install for development (editable, with test tooling):
+## Design guarantees
 
-```bash
-python -m pip install -e ".[dev]"
-```
+1. **One `tool_result` per `tool_use` — always.** Denial, cancellation, timeouts, and tool
+   exceptions emit a synthetic error result rather than breaking the conversation state.
+2. **Prompt-cache stability.** Tool declarations are frozen per conversation, the system prompt
+   is restored byte-for-byte from `SessionStore`, and cache breakpoints track the latest turns.
+3. **Tool-call repair before approval.** Prose-wrapped tool calls and mis-typed arguments are
+   repaired and coerced before approval hooks see the call.
+4. **Crash-resume reconciliation.** Interrupted tool calls and per-turn message copies are
+   isolated and reconciled on reload (`--session-id` / ACP `session/load`).
 
 ## Architecture
 
-Three extension seams (providers, tools, hooks) around a frozen core loop:
-
 ```
 src/harness/
-  core/      types, loop, budget, repair        # the narrow waist
+  core/      types, loop, budget, repair        # core loop
   providers/ claude, cache breakpoints          # model backends
-  tools/     read, edit, bash, glob, grep       # capability
-  hooks/     approval, cost                      # middleware
-  session/   SQLite store (WAL)                  # persistence
-  acp/       ACP server (HarnessAgent)           # interop — ANY ACP host drives this
-  mcp/       MCP client                          # interop — consume external tools
-  testing.py scripted fake provider             # offline test affordance (shared)
-adapters/openclaw/   TS plugin → spawns harness-acp over ACP   # first flagship adapter
+  tools/     read, edit, bash, glob, grep       # built-in tools
+  hooks/     approval, cost                     # middleware
+  session/   SQLite store (WAL)                 # persistence
+  acp/       ACP server (HarnessAgent)          # ACP stdio server
+  mcp/       MCP client                         # external MCP tools
+  testing.py scripted fake provider             # offline testing helper
+adapters/openclaw/   TypeScript plugin spawning harness-acp over ACP
 ```
 
-## Test
+## Development & Tests
 
 ```bash
+python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-All tests run offline against a scripted provider — no key, no network. The invariant suite
-(`tests/test_invariant.py`) is the one that must never regress.
+All Python unit and invariant tests (`tests/test_invariant.py`) run offline against a scripted
+fake provider with no API key or network access.
+
+- Release history: [CHANGELOG.md](CHANGELOG.md)
+- Release `v0.1.0` notes & publish runbook: [docs/RELEASE_v0.1.0.md](docs/RELEASE_v0.1.0.md)
+- Contributing guidelines: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
 
-MIT
+[MIT](LICENSE)
