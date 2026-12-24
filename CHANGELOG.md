@@ -2,12 +2,14 @@
 
 All notable changes to `claude-harness-acp` are documented in this file.
 
-## [0.1.1] - Unreleased
+## [0.1.1] - 2026-12-24
 
 Upgrade from 0.1.0 is recommended: it has the security problems listed below.
 
 ### Security
-- `grep` could run an `rg`/`rg.exe` planted in the directory being worked on (Windows), without an approval prompt. ripgrep is now resolved from absolute `PATH` entries only, never from the working directory.
+- Over ACP, choosing "Deny" at a permission request still ran the tool. Only `allow_once` and `allow_always` approve now.
+- Model text written to a terminal could use control characters to disguise the approval prompt. They are now escaped.
+- `grep` could run an `rg`/`rg.exe` planted in the directory being worked on (Windows), without an approval prompt. ripgrep is now resolved from absolute `PATH` entries only, never from inside the working directory.
 - The CLI approval prompt cut commands at 80 characters and hid `edit` contents. It now shows every argument in full, with control characters escaped.
 - Piped stdin could answer the approval prompt when stdout was a terminal. Prompting now requires both stdin and stdout to be terminals.
 

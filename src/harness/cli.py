@@ -95,6 +95,7 @@ def run(
     tools: list | None = None,
 ) -> int:
     from harness.hooks.cli_approval import from_tools as cli_approval_from_tools
+    from harness.hooks.cli_approval import strip_controls
     from harness.tools import default_tools
 
     stdout = stdout or sys.stdout
@@ -151,7 +152,7 @@ def run(
 
     def on_chunk(text: str) -> None:
         streamed["any"] = True
-        stdout.write(text)
+        stdout.write(strip_controls(text) if _isatty(stdout) else text)
         stdout.flush()
 
     cancel = CancelToken()
@@ -193,7 +194,7 @@ def run(
             getattr(b, "text", "") for b in final.content if getattr(b, "type", None) == "text"
         )
         if text:
-            stdout.write(text)
+            stdout.write(strip_controls(text) if _isatty(stdout) else text)
     stdout.write("\n")
     stdout.flush()
 

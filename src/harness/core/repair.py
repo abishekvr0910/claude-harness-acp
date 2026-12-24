@@ -280,4 +280,9 @@ def repair_call(call: ToolCall, schema: dict[str, Any]) -> ToolCall:
     schema. Structural promotion happens earlier (promote_plaintext_tool_calls).
     """
     call.arguments = coerce_arguments(call.arguments, schema)
+    # `workspace` is set by the harness, never by the model. Drop it before approval so
+    # the approver is not shown a folder the call will not run in.
+    props = schema.get("properties") if schema else None
+    if props is not None and "workspace" not in props:
+        call.arguments.pop("workspace", None)
     return call

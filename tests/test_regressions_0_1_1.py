@@ -7,14 +7,17 @@ import io
 import os
 from pathlib import Path
 
+import pytest
 from acp import schema
 from conftest import FakeProvider, assistant_text, assistant_tool_use, tool_results, tool_use
 
 from harness.acp.bridge import AsyncBridge
+from harness.acp.events import is_allow_outcome
 from harness.acp.server import HarnessAgent
 from harness.cli import run
+from harness.core.repair import repair_call
 from harness.core.types import ToolCall
-from harness.hooks.cli_approval import from_tools
+from harness.hooks.cli_approval import from_tools, strip_controls
 from harness.mcp.client import _field
 from harness.providers import ClaudeProvider
 from harness.session import SessionStore
@@ -185,3 +188,55 @@ def test_acp_prompt_reads_from_the_session_cwd(tmp_path, monkeypatch):
 class _Client:
     async def session_update(self, *a, **k):
         pass
+
+
+@pytest.mark.parametrize(
+    ("option_id", "allowed"),
+    [("allow_once", True), ("allow_always", True), ("reject_once", False), ("other", False)],
+)
+def test_acp_only_allow_options_approve(option_id, allowed):
+    outcome = schema.AllowedOutcome(outcome="selected", option_id=option_id)
+    assert is_allow_outcome(outcome) is allowed
+
+
+def test_unreadable_path_entry_is_skipped(tmp_path, monkeypatch):
+    bad = _executable(tmp_path / "bad" / _RG)
+    good = _executable(tmp_path / "good" / _RG)
+    real_stat = os.stat
+
+    def stat(path, *a, **k):
+        if str(path) == str(bad):
+            raise PermissionError(13, "denied")
+        return real_stat(path, *a, **k)
+
+    monkeypatch.setattr(os, "stat", stat)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(bad.parent), str(good.parent)]))
+    assert _find_rg(None) == str(good)
+
+
+def test_rg_in_a_workspace_subfolder_is_not_chosen(tmp_path, monkeypatch):
+    planted = _executable(tmp_path / "node_modules" / ".bin" / _RG)
+    monkeypatch.setenv("PATH", str(planted.parent))
+    assert _find_rg(str(tmp_path)) is None
+
+
+def test_fallback_grep_searches_a_workspace_under_a_skipped_name(tmp_path, monkeypatch):
+    ws = tmp_path / "build" / "proj"
+    (ws / "node_modules").mkdir(parents=True)
+    (ws / "a.txt").write_text("NEEDLE", encoding="utf-8")
+    (ws / "node_modules" / "b.txt").write_text("NEEDLE", encoding="utf-8")
+    monkeypatch.setenv("PATH", "")
+    found = _text(_tools(ws)["grep"].handler(pattern="NEEDLE"))
+    assert "a.txt" in found and "b.txt" not in found
+
+
+def test_model_supplied_workspace_is_dropped_before_approval():
+    read = default_tools()[0]
+    call = repair_call(ToolCall("1", "read", {"path": "a", "workspace": "x"}), read.input_schema)
+    assert call.arguments == {"path": "a"}
+
+
+def test_streamed_model_text_cannot_send_terminal_controls():
+    out = strip_controls("ok\r\nfake\x1b]0;\rzz\x9b2J\tdone")
+    assert not any(c in out for c in "\x1b\r\x9b")
+    assert out.startswith("ok\nfake") and "\tdone" in out

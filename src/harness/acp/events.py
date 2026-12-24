@@ -110,4 +110,9 @@ def permission_tool_call(call: ToolCall, kind: str) -> Any:
 
 def is_allow_outcome(outcome: Any) -> bool:
     """True if a RequestPermissionResponse.outcome is an allow (vs deny)."""
-    return isinstance(outcome, schema.AllowedOutcome)
+    # "Deny" is also a *selected* option, so the outcome type alone says nothing:
+    # only the two allow ids approve.
+    return isinstance(outcome, schema.AllowedOutcome) and outcome.option_id in (
+        "allow_once",
+        "allow_always",
+    )

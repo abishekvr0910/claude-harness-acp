@@ -8,6 +8,7 @@ tool is auto-DENIED unless `--yes` was passed.
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Callable
 
 from harness.core.types import Deny, ToolCall
@@ -66,6 +67,14 @@ def _summarize(call: ToolCall) -> str:
 
 def _visible(text: str) -> str:
     return "".join(c if c.isprintable() or c == "\t" else repr(c)[1:-1] for c in text)
+
+
+def strip_controls(text: str) -> str:
+    """Escape terminal control characters in model text, keeping newlines and tabs."""
+    return "".join(
+        repr(c)[1:-1] if unicodedata.category(c) == "Cc" and c not in "\n\t" else c
+        for c in text.replace("\r\n", "\n")
+    )
 
 
 def from_tools(tools, *, assume_yes: bool = False, interactive: bool = True, ask: AskFn = input):

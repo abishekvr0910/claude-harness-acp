@@ -30,13 +30,13 @@ def _find_rg(workspace: str | None) -> str | None:
     for entry in os.environ.get("PATH", "").split(os.pathsep):
         if not os.path.isabs(entry):
             continue
-        candidate = Path(entry) / name
-        if (
-            candidate.is_file()
-            and os.access(candidate, os.X_OK)
-            and candidate.parent.resolve() not in untrusted
-        ):
-            return str(candidate)
+        candidate = os.path.join(entry, name)
+        # os.path.isfile, not Path.is_file: an unreadable PATH entry must be skipped.
+        if not (os.path.isfile(candidate) and os.access(candidate, os.X_OK)):
+            continue
+        folder = Path(candidate).parent.resolve()
+        if not any(folder.is_relative_to(root) for root in untrusted):
+            return candidate
     return None
 
 
@@ -89,7 +89,7 @@ def _python_grep(
         files = [
             p
             for p in base.rglob(glob or "*")
-            if p.is_file() and not any(part in _SKIP_DIRS for part in p.parts)
+            if p.is_file() and not any(part in _SKIP_DIRS for part in p.relative_to(base).parts)
         ]
     out: list[str] = []
     for f in files:
