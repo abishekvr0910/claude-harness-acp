@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from harness.core.types import Tool
-from harness.tools._util import err, text_result
+from harness.tools._util import err, resolve_path, text_result
 
 MAX_RESULTS = 1000
 
 
-def glob_handler(cancel=None, pattern: str = "", path: str = ".") -> "object":
+def glob_handler(
+    cancel=None, pattern: str = "", path: str = ".", workspace: str | None = None
+) -> "object":
     if not pattern:
         return err("glob: 'pattern' is required")
-    base = Path(path or ".")
+    base = resolve_path(path or ".", workspace)
     if not base.exists():
         return err(f"glob: no such directory: {path}")
     try:

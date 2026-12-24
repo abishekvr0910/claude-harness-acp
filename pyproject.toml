@@ -7,7 +7,7 @@ build-backend = "hatchling.build"
 # OpenClaw adapter spawns `python -m harness.acp.server`. Availability of this name on
 # PyPI must be confirmed at publish time (deferred external check, like the API key).
 name = "claude-harness-acp"
-version = "0.1.0"
+version = "0.1.1"
 description = "A universal ACP coding agent — a Claude-first tool-calling loop any ACP host can drive (and you can embed)."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,7 +31,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "anthropic>=0.40",
+    "anthropic>=0.47",
     "agent-client-protocol>=1.0",
 ]
 
@@ -43,6 +43,7 @@ Issues = "https://github.com/abishekvr0910/claude-harness-acp/issues"
 [project.optional-dependencies]
 # Kept as a no-op extra for backward compatibility with existing [acp] install commands.
 acp = []
+mcp = ["mcp>=1.0,<3"]
 dev = ["pytest>=8", "pytest-cov>=5"]
 
 [project.scripts]

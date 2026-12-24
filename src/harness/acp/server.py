@@ -31,6 +31,7 @@ from harness.core.loop import Agent, AgentConfig, reconcile_dangling_tool_calls,
 from harness.core.types import CancelToken, TextContent, Tool
 from harness.hooks.acp_approval import from_tools as acp_approval_from_tools
 from harness.session.store import SessionStore
+from harness.tools import bind_workspace
 
 
 @dataclass
@@ -206,11 +207,13 @@ class HarnessAgent(acp.Agent):
         def on_chunk(text: str) -> None:
             bridge.emit(client.session_update(session_id, events.message_chunk(text)))
 
-        hooks = [acp_approval_from_tools(bridge, client, session_id, self._tools)]
+        # Built-in tools act in the session's working directory, not this process's.
+        tools = bind_workspace(self._tools, sess.cwd)
+        hooks = [acp_approval_from_tools(bridge, client, session_id, tools)]
         persist = self._store.persist_fn(session_id) if self._store is not None else None
         agent = Agent(AgentConfig(
             provider=self._provider_for(sess),
-            tools=self._tools,
+            tools=tools,
             system=sess.system or self._system,
             hooks=hooks,
             on_chunk=on_chunk,

@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from harness.core.types import Tool
-from harness.tools._util import err, text_result
+from harness.tools._util import err, resolve_path, text_result
 
 DEFAULT_LIMIT = 2000
 
 
 def read_handler(
-    cancel=None, path: str = "", offset: int = 0, limit: int = DEFAULT_LIMIT
+    cancel=None, path: str = "", offset: int = 0, limit: int = DEFAULT_LIMIT,
+    workspace: str | None = None,
 ) -> "object":
     if not path:
         return err("read: 'path' is required")
-    p = Path(path)
+    p = resolve_path(path, workspace)
     if not p.exists():
         return err(f"read: no such file: {path}")
     if p.is_dir():

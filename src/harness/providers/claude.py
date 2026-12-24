@@ -31,6 +31,8 @@ _MAX_TOKENS = {
     "claude-sonnet-4-6": 64000,
     "claude-haiku-4-5": 32000,
 }
+# Models that reject `thinking: {"type": "adaptive"}` (manual extended thinking only).
+_NO_ADAPTIVE_THINKING = ("claude-haiku-4-5",)
 
 
 class CancelledError(RuntimeError):
@@ -167,6 +169,9 @@ class ClaudeProvider:
     ) -> Response:
         messages = self.hooks.prepare_messages(messages)
         extra_body, top_level = self.hooks.build_api_kwargs()
+
+        if self.model.startswith(_NO_ADAPTIVE_THINKING):
+            top_level.pop("thinking", None)
 
         max_tokens = self.profile.max_tokens_by_model.get(self.model, 8192)
         kwargs: dict[str, Any] = {

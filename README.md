@@ -14,13 +14,12 @@ plugin) drives the same artifact. OpenClaw is the first adapter in
 ### 1. Install
 
 ```bash
-# From source (works before PyPI publication):
+pip install claude-harness-acp            # add "[mcp]" for --mcp support
+
+# Or from source:
 git clone https://github.com/abishekvr0910/claude-harness-acp.git
 cd claude-harness-acp
 python -m pip install -e .
-
-# Once v0.1.0 is published to PyPI:
-# pip install claude-harness-acp
 ```
 
 Set your Anthropic API key:
@@ -43,8 +42,9 @@ harness --session-id <session-id> --db harness.db "Implement the first test"
 harness --mcp mcp.json "List available MCP tools"
 ```
 
-Gated tools (`edit`, `bash`) prompt interactively on a TTY and default to deny in non-TTY
-contexts unless `--yes` is passed. Run `harness --help` for all flags.
+Gated tools (`edit`, `bash`) prompt interactively when stdin and stdout are both terminals, and
+are denied otherwise unless `--yes` is passed. `read`, `glob` and `grep` run without a prompt and
+can read any file your user account can. Run `harness --help` for all flags.
 
 ### 3. Drive it over ACP (any ACP host)
 

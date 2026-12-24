@@ -3,7 +3,10 @@
 Run as: python tests/_mcp_echo_server.py  (speaks MCP on stdin/stdout).
 """
 
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.fastmcp import FastMCP  # mcp 1.x
+except ImportError:
+    from mcp.server import MCPServer as FastMCP  # mcp 2.x
 
 mcp = FastMCP("echo-server")
 
