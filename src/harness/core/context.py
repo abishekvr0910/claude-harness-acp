@@ -77,9 +77,15 @@ def turn_boundaries(messages: list[dict[str, Any]]) -> list[int]:
     return out
 
 
+_CHARS_PER_TOKEN = 4
+# Share of the window one summary request may fill; the rest absorbs a low estimate.
+_SUMMARY_PART_RATIO = 0.6
+
+
 def _est_tokens(msg: dict[str, Any]) -> int:
-    """Cheap char-based proxy (~4 chars/token). For SIZING ONLY, never the trigger."""
-    return max(len(json.dumps(msg.get("content", []), default=str)) // 4, 1)
+    """Cheap char-based proxy (~4 chars/token). For SIZING, not the trigger (one
+    exception: `compress_reloaded`)."""
+    return max(len(json.dumps(msg.get("content", []), default=str)) // _CHARS_PER_TOKEN, 1)
 
 
 # --------------------------------------------------------------------------- #
@@ -145,12 +151,35 @@ class Compressor:
         plan = self._plan_cut(messages, prior_count)
         if plan is None:
             return False
-        head_end, tail_start = plan
+        sizes = self._fold(messages, *plan)
+        if sizes is None:
+            return False
+        self._record(store, session_id, *sizes)
+        return True
 
+    def compress_reloaded(self, messages: list[dict[str, Any]]) -> bool:
+        """Compress a chat just read back from disk, before its first request.
+
+        The saved log is never compressed, so it can be far over the model's limit, and
+        there is no last response to measure: this is the one place the size estimate is
+        the trigger. Only the recent tail is kept. Protecting the head saves prompt cache,
+        and after a restart there is little left to save."""
+        if not self.should_compress(sum(_est_tokens(m) for m in messages)):
+            return False
+        starts = turn_boundaries(messages)[:-1]
+        target = self._tail_target(messages)
+        tail_start = min((b for b in starts if b >= target), default=starts[-1])
+        return tail_start > 0 and self._fold(messages, 0, tail_start) is not None
+
+    def _fold(
+        self, messages: list[dict[str, Any]], head_end: int, tail_start: int
+    ) -> tuple[int, int] | None:
+        """Replace messages[head_end:tail_start] with a summary, in place. Returns the
+        estimated size (before, after), or None if nothing was changed."""
         before = sum(_est_tokens(m) for m in messages)
         summary_text = self._summarize(messages[head_end:tail_start])
         if not summary_text:
-            return False
+            return None
 
         # Fold the summary into the first tail message (a fresh user prompt), so we
         # add no message and the …assistant | user… alternation across the seam holds.
@@ -162,13 +191,23 @@ class Compressor:
 
         after = sum(_est_tokens(m) for m in new_messages)
         if after >= before:  # never grow
-            return False
+            return None
 
         messages[:] = new_messages
-        self._record(store, session_id, before, after)
-        return True
+        return before, after
 
     # ------------------------------------------------------------- planning --
+    def _tail_target(self, messages: list[dict[str, Any]]) -> int:
+        """Walk from the end accumulating proxy tokens up to the tail budget. The last
+        message is always in the tail, even if it is over the budget on its own."""
+        budget = self.policy.tail_ratio * self.policy.context_window
+        acc = 0
+        for i in range(len(messages) - 1, -1, -1):
+            acc += _est_tokens(messages[i])
+            if acc > budget:
+                return min(i + 1, len(messages) - 1)
+        return 0
+
     def _plan_cut(
         self, messages: list[dict[str, Any]], prior_compactions: int
     ) -> tuple[int, int] | None:
@@ -180,17 +219,8 @@ class Compressor:
         effective_head = max(self.policy.head_protect_turns - prior_compactions, 0)
         head_end = bounds[min(effective_head, len(bounds) - 1)]
 
-        # Tail: walk from the end accumulating proxy tokens up to the tail budget,
-        # then snap to the latest turn boundary at/under that index.
-        budget = self.policy.tail_ratio * self.policy.context_window
-        acc = 0
-        tail_target = len(messages)
-        for i in range(len(messages) - 1, -1, -1):
-            acc += _est_tokens(messages[i])
-            if acc > budget:
-                tail_target = i + 1
-                break
-            tail_target = i
+        # Tail: snap to the latest turn boundary at/under the target index.
+        tail_target = self._tail_target(messages)
         tail_start = max(b for b in bounds if b <= tail_target)
 
         if head_end >= tail_start or tail_start - head_end < 1:
@@ -200,9 +230,20 @@ class Compressor:
 
     # ------------------------------------------------------------ summarize --
     def _summarize(self, middle: list[dict[str, Any]]) -> str:
-        if not middle:
-            return ""
+        """Summarize in parts, so that no request is over the summary model's own limit.
+        Returns "" if any part fails: a gap in the history must not go unnoticed."""
         transcript = _render_transcript(middle)
+        part_size = int(_SUMMARY_PART_RATIO * self.policy.context_window) * _CHARS_PER_TOKEN
+        parts = [transcript[i : i + part_size] for i in range(0, len(transcript), part_size)]
+        summaries: list[str] = []
+        for part in parts:
+            summary = self._summarize_part(part)
+            if not summary:
+                return ""
+            summaries.append(summary)
+        return "\n\n".join(summaries)
+
+    def _summarize_part(self, transcript: str) -> str:
         msgs = [
             {
                 "role": "user",

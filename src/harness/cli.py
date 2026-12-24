@@ -11,7 +11,6 @@ Exit codes: 0 clean, 130 cancelled (Ctrl-C), 1 uncaught error.
 from __future__ import annotations
 
 import argparse
-import os
 import signal
 import sys
 import uuid
@@ -47,7 +46,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-iterations", type=int, default=90, help="iteration budget cap")
     p.add_argument("--yes", action="store_true", help="auto-approve gated tools (non-interactive)")
     p.add_argument("--no-color", action="store_true", help="disable ANSI output")
-    p.add_argument("--db", default=os.environ.get("HARNESS_DB", "harness.db"), help="session DB path")
+    p.add_argument("--db", help="session DB path (default: HARNESS_DB, or a per-user folder)")
     p.add_argument("--mcp", help="path to an mcpServers JSON config; adds those tools")
     return p
 

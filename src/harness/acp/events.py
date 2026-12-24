@@ -7,11 +7,12 @@ knowledge lives in one place. (Verified against agent-client-protocol 1.x.)
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from acp import schema
 
-from harness.core.types import ToolCall, ToolResult
+from harness.core.types import TextContent, ToolCall, ToolResult, error_result
 
 # Map our tool `tags` onto ACP ToolKind. Default: "other".
 _TAG_TO_KIND = {
@@ -85,6 +86,46 @@ def tool_call_done(call: ToolCall, result: ToolResult) -> Any:
             else None
         ),
     )
+
+
+def _content_blocks(content: Any) -> list[dict[str, Any]]:
+    """Saved content as a list of block dicts (the API also allows a bare string)."""
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}]
+    return [b for b in content or [] if isinstance(b, dict)]
+
+
+def _saved_result(call_id: str, block: dict[str, Any] | None) -> ToolResult:
+    if block is None:  # the process died before the tool finished
+        return error_result(call_id, "interrupted")
+    texts = [b["text"] for b in _content_blocks(block.get("content")) if b.get("type") == "text"]
+    return ToolResult([TextContent(t) for t in texts], is_error=bool(block.get("is_error")))
+
+
+def replay(
+    messages: list[dict[str, Any]], tags_by_name: Mapping[str, tuple[str, ...]]
+) -> Iterator[Any]:
+    """The updates that show a saved conversation again, in order (`session/load`).
+
+    Mirrors what a live turn sends, so thinking is left out."""
+    results = {
+        b.get("tool_use_id"): b
+        for m in messages
+        for b in _content_blocks(m.get("content"))
+        if b.get("type") == "tool_result"
+    }
+    for message in messages:
+        for block in _content_blocks(message.get("content")):
+            if block.get("type") == "text" and block.get("text"):
+                if message.get("role") == "user":
+                    text = schema.TextContentBlock(text=block["text"])
+                    yield schema.UserMessageChunk(content=text)
+                else:
+                    yield message_chunk(block["text"])
+            elif block.get("type") == "tool_use":
+                call = ToolCall(block["id"], block["name"], block.get("input") or {})
+                yield tool_call_start(call, tool_kind(tags_by_name.get(call.name, ())))
+                yield tool_call_done(call, _saved_result(call.id, results.get(call.id)))
 
 
 def permission_options() -> list[Any]:

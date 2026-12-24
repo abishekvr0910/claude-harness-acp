@@ -2,6 +2,17 @@
 
 All notable changes to `claude-harness-acp` are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Chats were lost when the ACP server restarted, because it never announced `session/load`. It now does, replays the saved conversation to the client as the protocol requires, and keeps the chat's model. A long chat is shortened before its first request after a reload.
+- Context compression crashed with `IndexError` when the last message alone was larger than the recent-history budget.
+
+### Changed
+- Chats are no longer saved to `harness.db` in the current folder, where they could be committed by accident. The default is now one per-user file: `%LOCALAPPDATA%\claude-harness-acp\harness.db` on Windows, `~/Library/Application Support/claude-harness-acp/harness.db` on macOS, and `$XDG_STATE_HOME/claude-harness-acp/harness.db` (usually `~/.local/state`) on Linux. This applies to `harness`, `harness-acp` and `SessionStore()`.
+  - `HARNESS_DB` and `--db` still override it. To continue a chat from an older version, run `harness --db harness.db --session-id <id>` in the folder where it was saved.
+  - All projects now share that file, so a `--session-id` you choose yourself must be unique across projects.
+
 ## [0.1.1] - 2026-12-24
 
 Upgrade from 0.1.0 is recommended: it has the security problems listed below.

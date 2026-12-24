@@ -7,8 +7,8 @@ seam: each `prompt` runs `Agent.run()` on a worker thread, streaming
 `request_permission`.
 
 Implemented methods (wire ← pythonic):
-  initialize ← initialize, session/new ← new_session, session/prompt ← prompt,
-  session/cancel ← cancel, session/close ← close_session.
+  initialize ← initialize, session/new ← new_session, session/load ← load_session,
+  session/prompt ← prompt, session/cancel ← cancel, session/close ← close_session.
 
 Verified against agent-client-protocol 1.x (PROTOCOL_VERSION=1).
 """
@@ -42,6 +42,7 @@ class _Session:
     system: str | None = None  # per-session system prompt (restored byte-for-byte on resume)
     messages: list[dict[str, Any]] = field(default_factory=list)
     cancel: CancelToken = field(default_factory=CancelToken)
+    reloaded: bool = False  # read back from disk and not yet sent to the model
 
 
 class HarnessAgent(acp.Agent):
@@ -101,7 +102,8 @@ class HarnessAgent(acp.Agent):
     ) -> acp.InitializeResponse:
         return acp.InitializeResponse(
             protocol_version=acp.PROTOCOL_VERSION,
-            agent_capabilities=schema.AgentCapabilities(),
+            # Clients must not call session/load unless this is announced.
+            agent_capabilities=schema.AgentCapabilities(load_session=self._store is not None),
             agent_info=schema.Implementation(name="harness", version=__version__),
             auth_methods=[],
         )
@@ -154,21 +156,32 @@ class HarnessAgent(acp.Agent):
     async def load_session(self, cwd: str, session_id: str, **kwargs) -> acp.LoadSessionResponse:
         """Store-backed recovery (stable ACP `session/load`): a fresh process restores
         a prior session by id — system prompt BYTE-FOR-BYTE (Law 1) + the full message
-        log. Any tool_use orphaned by the crash that ended the prior process is
-        reconciled on the next prompt (and defensively in `run()`)."""
+        log — and replays the conversation to the client before answering, as the
+        protocol requires. Any tool_use orphaned by the crash that ended the prior process
+        is reconciled on the next prompt (and defensively in `run()`)."""
         if self._store is None:
             raise acp.RequestError.invalid_params("session resume requires a session store")
         system = self._store.get_system(session_id)
         if system is None:
             raise acp.RequestError.invalid_params(f"unknown session: {session_id}")
-        model = kwargs.get("modelId") or self._default_model
+        model = kwargs.get("modelId")
         self._validate_model(model)
+        if model is None:
+            # Keep the chat's own model, unless this version no longer offers it.
+            saved = self._store.get_model(session_id)
+            model = saved if saved in self._available_models else self._default_model
+        messages = self._store.load_messages(session_id)
+        client = self._client
+        assert client is not None  # on_connect ran before any request
+        for update in events.replay(messages, {t.name: t.tags for t in self._tools}):
+            await client.session_update(session_id, update)
         self._sessions[session_id] = _Session(
             session_id=session_id,
             cwd=cwd,
             model=model,
             system=system,
-            messages=self._store.load_messages(session_id),
+            messages=messages,
+            reloaded=True,
         )
         return acp.LoadSessionResponse(config_options=self._config_options(model))
 
@@ -221,8 +234,13 @@ class HarnessAgent(acp.Agent):
             tool_timeout=resolve_tool_timeout(),
         ))
 
+        if sess.reloaded and self._compressor is not None:
+            await bridge.run_blocking(self._compressor.compress_reloaded, sess.messages)
+
         # Run the blocking loop off the event loop; bridge marshals updates back.
         final = await bridge.run_blocking(agent.run, sess.messages, sess.cancel)
+        # Still True after an error or a cancel, so the next prompt checks the size again.
+        sess.reloaded = sess.reloaded and sess.cancel.is_set()
 
         # Compression is caller-driven; the server is a caller. Session boundary.
         if self._compressor is not None:
@@ -287,7 +305,7 @@ def main() -> None:
     compressor = Compressor(ClaudeProvider(model="claude-haiku-4-5"))
     # Durable session store: persists each session (system byte-for-byte + message log)
     # so a restarted process can resume via session/load. Same DB the CLI uses.
-    store = SessionStore(os.environ.get("HARNESS_DB", "harness.db"))
+    store = SessionStore()
     agent = HarnessAgent(
         provider=provider,
         tools=default_tools(),
