@@ -6,20 +6,49 @@ pure-Python walk so it works on a bare Windows box with no rg installed.
 
 from __future__ import annotations
 
+import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 from harness.core.types import Tool
-from harness.tools._util import err, text_result
+from harness.tools._util import err, resolve_path, text_result
 
 MAX_MATCHES = 250
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"}
 
 
-def _rg(pattern: str, path: str, glob: str | None, ignore_case: bool) -> "object":
-    cmd = ["rg", "--line-number", "--no-heading", "--color", "never"]
+def _find_rg(workspace: str | None) -> str | None:
+    """Absolute path of ripgrep from PATH, never from the directory being searched.
+
+    `shutil.which` and a bare "rg" both look in the current directory first on Windows,
+    so a repository could ship its own rg.exe and have this ungated tool run it."""
+    name = "rg.exe" if os.name == "nt" else "rg"
+    untrusted = {Path.cwd().resolve()}
+    if workspace:
+        untrusted.add(Path(workspace).resolve())
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(entry):
+            continue
+        candidate = Path(entry) / name
+        if (
+            candidate.is_file()
+            and os.access(candidate, os.X_OK)
+            and candidate.parent.resolve() not in untrusted
+        ):
+            return str(candidate)
+    return None
+
+
+def _rg(
+    rg: str,
+    pattern: str,
+    path: str,
+    glob: str | None,
+    ignore_case: bool,
+    workspace: str | None,
+) -> "object":
+    cmd = [rg, "--line-number", "--no-heading", "--color", "never"]
     if ignore_case:
         cmd.append("--ignore-case")
     if glob:
@@ -27,7 +56,12 @@ def _rg(pattern: str, path: str, glob: str | None, ignore_case: bool) -> "object
     cmd += ["--", pattern, path or "."]
     try:
         proc = subprocess.run(
-            cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=30
+            cmd,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            cwd=workspace or None,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         return err(f"grep(rg): {type(e).__name__}: {e}")
@@ -38,13 +72,17 @@ def _rg(pattern: str, path: str, glob: str | None, ignore_case: bool) -> "object
 
 
 def _python_grep(
-    pattern: str, path: str, glob: str | None, ignore_case: bool
+    pattern: str,
+    path: str,
+    glob: str | None,
+    ignore_case: bool,
+    workspace: str | None,
 ) -> "object":
     try:
         rx = re.compile(pattern, re.IGNORECASE if ignore_case else 0)
     except re.error as e:
         return err(f"grep: bad regex: {e}")
-    base = Path(path or ".")
+    base = resolve_path(path or ".", workspace)
     if base.is_file():
         files = [base]
     else:
@@ -84,12 +122,16 @@ def grep_handler(
     path: str = ".",
     glob: str | None = None,
     ignore_case: bool = False,
+    workspace: str | None = None,
 ) -> "object":
     if not pattern:
         return err("grep: 'pattern' is required")
-    if shutil.which("rg"):
-        return _rg(pattern, path, glob, ignore_case)
-    return _python_grep(pattern, path, glob, ignore_case)
+    if workspace and not Path(workspace).is_dir():
+        return err(f"grep: working directory does not exist: {workspace}")
+    rg = _find_rg(workspace)
+    if rg:
+        return _rg(rg, pattern, path, glob, ignore_case, workspace)
+    return _python_grep(pattern, path, glob, ignore_case, workspace)
 
 
 grep = Tool(

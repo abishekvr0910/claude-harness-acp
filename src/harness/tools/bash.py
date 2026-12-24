@@ -17,13 +17,19 @@ DEFAULT_TIMEOUT_MS = 120_000
 MAX_OUTPUT = 30_000  # characters, then truncate
 
 
-def bash_handler(cancel=None, command: str = "", timeout: int = DEFAULT_TIMEOUT_MS) -> "object":
+def bash_handler(
+    cancel=None,
+    command: str = "",
+    timeout: int = DEFAULT_TIMEOUT_MS,
+    workspace: str | None = None,
+) -> "object":
     if not command.strip():
         return err("bash: 'command' is required")
     try:
         proc = subprocess.run(
             command,
             shell=True,
+            cwd=workspace or None,
             capture_output=True,
             encoding="utf-8",
             errors="replace",  # never crash on non-ASCII stderr/stdout

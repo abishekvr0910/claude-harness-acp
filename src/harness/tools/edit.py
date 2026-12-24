@@ -7,10 +7,8 @@ later addition steered by coding context, not built here.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from harness.core.types import Tool
-from harness.tools._util import err, text_result
+from harness.tools._util import err, resolve_path, text_result
 
 
 def edit_handler(
@@ -19,12 +17,13 @@ def edit_handler(
     old_string: str = "",
     new_string: str = "",
     replace_all: bool = False,
+    workspace: str | None = None,
 ) -> "object":
     if not path:
         return err("edit: 'path' is required")
     if old_string == new_string:
         return err("edit: old_string and new_string are identical")
-    p = Path(path)
+    p = resolve_path(path, workspace)
     if not p.exists():
         return err(f"edit: no such file: {path}")
     try:

@@ -78,6 +78,10 @@ def _install_sigint(cancel: CancelToken, err: TextIO) -> None:
         pass  # not main thread / unsupported — cancellation still works via the API
 
 
+def _isatty(stream: TextIO) -> bool:
+    return stream.isatty() if hasattr(stream, "isatty") else False
+
+
 def run(
     args: argparse.Namespace,
     *,
@@ -139,7 +143,8 @@ def run(
     store.append_message(session_id, messages[-1])
 
     if interactive is None:
-        interactive = stdout.isatty() if hasattr(stdout, "isatty") else False
+        # The answer is read from stdin, so piped data must never be able to approve.
+        interactive = _isatty(stdin) and _isatty(stdout)
     approval = cli_approval_from_tools(tools, assume_yes=args.yes, interactive=interactive)
 
     streamed = {"any": False}

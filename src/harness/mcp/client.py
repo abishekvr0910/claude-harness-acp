@@ -35,6 +35,14 @@ class McpCallResult:
     is_error: bool = False
 
 
+def _field(obj: Any, *names: str) -> Any:
+    """First of `names` present on `obj`. mcp 1.x uses camelCase, 2.x snake_case."""
+    for name in names:
+        if hasattr(obj, name):
+            return getattr(obj, name)
+    return None
+
+
 @runtime_checkable
 class McpClient(Protocol):
     """The sync surface the registry depends on. The real client hides all async
@@ -176,12 +184,12 @@ class StdioMcpClient:
         specs: list[McpToolSpec] = []
         for t in res.tools:
             ann = getattr(t, "annotations", None)
-            read_only = bool(getattr(ann, "readOnlyHint", False)) if ann else False
+            read_only = bool(_field(ann, "readOnlyHint", "read_only_hint")) if ann else False
             specs.append(
                 McpToolSpec(
                     name=t.name,
                     description=t.description or "",
-                    input_schema=t.inputSchema or {"type": "object"},
+                    input_schema=_field(t, "inputSchema", "input_schema") or {"type": "object"},
                     read_only=read_only,
                 )
             )
@@ -192,7 +200,7 @@ class StdioMcpClient:
         text = "\n".join(
             getattr(c, "text", "") for c in res.content if getattr(c, "type", None) == "text"
         )
-        return McpCallResult(text=text, is_error=bool(getattr(res, "isError", False)))
+        return McpCallResult(text=text, is_error=bool(_field(res, "isError", "is_error")))
 
     def close(self) -> None:
         if self._shutdown is not None:
