@@ -384,7 +384,7 @@ def test_the_real_commands_leave_the_project_clean(home, module):
     env = {**os.environ, "PYTHONPATH": SRC, "ANTHROPIC_API_KEY": "unused"}
 
     subprocess.run(
-        [sys.executable, "-m", module], env=env, stdin=subprocess.DEVNULL,
+        [sys.executable, "-m", module], env=env, input=b"",
         capture_output=True, timeout=60,
     )
 
