@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import genericpath
 import io
 import os
 from pathlib import Path
@@ -210,6 +211,8 @@ def test_unreadable_path_entry_is_skipped(tmp_path, monkeypatch):
         return real_stat(path, *a, **k)
 
     monkeypatch.setattr(os, "stat", stat)
+    # Windows 3.12+ has a native isfile that bypasses os.stat; use the portable one.
+    monkeypatch.setattr(os.path, "isfile", genericpath.isfile)
     monkeypatch.setenv("PATH", os.pathsep.join([str(bad.parent), str(good.parent)]))
     assert _find_rg(None) == str(good)
 
