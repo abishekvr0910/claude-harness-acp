@@ -5,9 +5,8 @@ A **universal ACP coding agent** — a focused, Claude-first tool-calling loop t
 the CLI or embed directly as a Python library.
 
 The universality lives at the protocol: the agent serves standard ACP (`agent-client-protocol>=1.0`,
-JSON-RPC over stdio) with **zero host coupling**, so any ACP client (such as Zed or an adapter
-plugin) drives the same artifact. OpenClaw is the first adapter in
-[`adapters/openclaw/`](adapters/openclaw/), not a runtime dependency.
+JSON-RPC over stdio) with **zero host coupling**, so any ACP client (such as Zed or OpenClaw) can
+drive it. See [ACP setup](docs/ACP_SETUP.md).
 
 ## Quickstart
 
@@ -65,7 +64,7 @@ Implemented ACP methods: `initialize`, `session/new`, `session/load`, `session/p
 `_meta` (validated fail-closed against supported models: `claude-opus-4-8`, `claude-sonnet-4-6`,
 `claude-haiku-4-5`).
 
-For OpenClaw, see [`adapters/openclaw/README.md`](adapters/openclaw/README.md).
+Configuration for Zed, OpenClaw and other clients: [ACP setup](docs/ACP_SETUP.md).
 
 ### 4. Embed as a Python library
 
@@ -116,7 +115,6 @@ src/harness/
   acp/       ACP server (HarnessAgent)          # ACP stdio server
   mcp/       MCP client                         # external MCP tools
   testing.py scripted fake provider             # offline testing helper
-adapters/openclaw/   TypeScript plugin spawning harness-acp over ACP
 ```
 
 ## Development & Tests
@@ -130,7 +128,7 @@ All Python unit and invariant tests (`tests/test_invariant.py`) run offline agai
 fake provider with no API key or network access.
 
 - Release history: [CHANGELOG.md](CHANGELOG.md)
-- Release `v0.1.0` notes & publish runbook: [docs/RELEASE_v0.1.0.md](docs/RELEASE_v0.1.0.md)
+- Using it from an editor or OpenClaw: [docs/ACP_SETUP.md](docs/ACP_SETUP.md)
 - Contributing guidelines: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License

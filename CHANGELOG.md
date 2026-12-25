@@ -2,6 +2,14 @@
 
 All notable changes to `claude-harness-acp` are documented in this file.
 
+## [Unreleased]
+
+### Removed
+- The OpenClaw adapter (`adapters/openclaw/`). It was never published to npm. OpenClaw's own `@openclaw/acpx` plugin runs `harness-acp` directly.
+
+### Added
+- `docs/ACP_SETUP.md`: setup for OpenClaw, Zed and other ACP clients.
+
 ## [0.1.2] - 2026-12-25
 
 ### Fixed

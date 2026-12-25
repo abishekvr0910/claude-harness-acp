@@ -1,15 +1,12 @@
 # Contributing to `claude-harness-acp`
 
-Contributions are welcome for both the Python ACP agent (`src/harness/`) and the flagship OpenClaw adapter (`adapters/openclaw/`).
+Contributions to the Python ACP agent (`src/harness/`) are welcome.
 
 ## Prerequisites
 
 - **Python 3.11+** (tested on 3.11 and 3.12)
-- **Node.js 22.19+** (only required when working on `adapters/openclaw/`)
 
 ## Local Setup
-
-### Python package (`src/harness/`)
 
 ```bash
 git clone https://github.com/abishekvr0910/claude-harness-acp.git
@@ -23,20 +20,9 @@ source .venv/bin/activate
 python -m pip install -e ".[dev]"
 ```
 
-### OpenClaw adapter (`adapters/openclaw/`)
-
-```bash
-cd adapters/openclaw
-npm ci
-```
-
-*(If you update dependencies in `adapters/openclaw/package.json`, refresh `adapters/openclaw/package-lock.json` with `npm install --package-lock-only` in the same PR so `npm ci` stays reproducible.)*
-
-## Running Tests & Probes
+## Running Tests
 
 All default checks run **100% offline ($0, no `ANTHROPIC_API_KEY` required)**.
-
-### Python test suite
 
 ```bash
 # Full offline suite (against scripted FakeProvider)
@@ -53,23 +39,11 @@ Notes:
   ruff check src tests
   ```
 
-### OpenClaw adapter typecheck, build, and wire probes
-
-Run from `adapters/openclaw/` (with the repo's Python virtualenv active or `python` on `PATH` with `claude-harness-acp` installed):
+### Optional live Anthropic smoke test (opt-in, billed)
 
 ```bash
-npm run typecheck             # tsc --noEmit against OpenClaw + ACP SDK types
-npm run build                 # tsc -p tsconfig.build.json -> dist/
-node probe-python-resolve.mjs # pure unit probe for Python resolution ($0)
-node probe.mjs                # no-key ACP initialize + session/new handshake ($0)
-node probe-roundtrip-fake.mjs # wire round-trip #1-#7 via HARNESS_PROVIDER=fake ($0)
-```
-
-### Optional live Anthropic smoke probe (opt-in, billed)
-
-```bash
-# Skips with exit 0 if ANTHROPIC_API_KEY is not set; uses claude-haiku-4-5
-node probe-roundtrip.mjs
+# Needs ANTHROPIC_API_KEY
+harness --model haiku "say hello"
 ```
 
 Never commit `.env`, `*.token.json`, or API keys.
@@ -88,4 +62,4 @@ Every change must uphold the harness's structural guarantees:
 
 1. Open an issue first for breaking protocol, schema, or provider-contract changes.
 2. Keep PRs focused, use clear commit messages (Conventional Commits preferred: `feat:`, `fix:`, `docs:`, `test:`, `chore:`), and keep local AI-assistant notes out of tracked files (`.gitignore` excludes them).
-3. Ensure `python -m pytest -q` and, if touching `adapters/openclaw/` or `src/harness/acp/`, `npm run typecheck`, `npm run build`, and all three offline probes pass before requesting review.
+3. Ensure `python -m pytest -q` passes before requesting review.
