@@ -34,9 +34,10 @@ export ANTHROPIC_API_KEY=sk-ant-...
 # Single task (defaults to claude-opus-4-8; aliases: opus, sonnet, haiku)
 harness "Summarize the repository layout and list the main entry points"
 
-# Choose a model, persist to a named SQLite session, and resume later
-harness --model sonnet --db harness.db "Inspect src/harness/cli.py and suggest tests"
-harness --session-id <session-id> --db harness.db "Implement the first test"
+# Choose a model, name the session, and resume it later
+harness --model sonnet --session-id my-task "Inspect src/harness/cli.py and suggest tests"
+harness --model sonnet --session-id my-task "Implement the first test"
+# Session ids are shared by all your projects: reusing one continues that chat
 
 # Attach external MCP tools from an mcpServers JSON file
 harness --mcp mcp.json "List available MCP tools"
@@ -45,6 +46,11 @@ harness --mcp mcp.json "List available MCP tools"
 Gated tools (`edit`, `bash`) prompt interactively when stdin and stdout are both terminals, and
 are denied otherwise unless `--yes` is passed. `read`, `glob` and `grep` run without a prompt and
 can read any file your user account can. Run `harness --help` for all flags.
+
+Chats are saved unencrypted in one per-user file, not in your project:
+`%LOCALAPPDATA%\claude-harness-acp\harness.db` on Windows, `~/Library/Application Support/claude-harness-acp/harness.db`
+on macOS, `~/.local/state/claude-harness-acp/harness.db` on Linux. Set `HARNESS_DB` or pass `--db`
+to use another file.
 
 ### 3. Drive it over ACP (any ACP host)
 

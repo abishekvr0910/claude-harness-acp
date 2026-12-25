@@ -5,4 +5,4 @@ hooks), built around the one-tool_result-per-tool_use invariant and strict
 prompt-cache discipline. See README.md for usage and architecture.
 """
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"

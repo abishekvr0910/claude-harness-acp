@@ -14,7 +14,9 @@ not safe to share across threads.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -47,9 +49,33 @@ CREATE INDEX IF NOT EXISTS idx_compactions_session ON compactions(session_id, id
 """
 
 
+def _state_dir() -> Path:
+    """The per-user folder for saved chats. Blank or relative values are ignored: they
+    would resolve inside whatever project the process was started in."""
+    home = Path.home()
+    if sys.platform == "win32":
+        variable, fallback = "LOCALAPPDATA", home / "AppData" / "Local"
+    elif sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "claude-harness-acp"
+    else:
+        variable, fallback = "XDG_STATE_HOME", home / ".local" / "state"
+    configured = Path(os.environ.get(variable, ""))
+    return (configured if configured.is_absolute() else fallback) / "claude-harness-acp"
+
+
+def _default_path() -> str:
+    """`HARNESS_DB` if set, else a private per-user file. Never the working directory:
+    chats saved there can be committed with the project."""
+    if configured := os.environ.get("HARNESS_DB"):
+        return configured
+    folder = _state_dir()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return str(folder / "harness.db")
+
+
 class SessionStore:
-    def __init__(self, path: str | Path = "harness.db") -> None:
-        self.path = str(path)
+    def __init__(self, path: str | Path | None = None) -> None:
+        self.path = _default_path() if path is None else str(path)
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
@@ -90,6 +116,14 @@ class SessionStore:
             row = conn.execute(
                 "SELECT system FROM sessions WHERE id=?", (session_id,)
             ).fetchone()
+            return row[0] if row else None
+        finally:
+            conn.close()
+
+    def get_model(self, session_id: str) -> str | None:
+        conn = self._connect()
+        try:
+            row = conn.execute("SELECT model FROM sessions WHERE id=?", (session_id,)).fetchone()
             return row[0] if row else None
         finally:
             conn.close()
