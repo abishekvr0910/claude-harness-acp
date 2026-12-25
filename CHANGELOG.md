@@ -5,7 +5,7 @@ All notable changes to `claude-harness-acp` are documented in this file.
 ## [0.1.2] - 2026-12-25
 
 ### Fixed
-- Chats were lost when the ACP server restarted, because it never announced `session/load`. It now does, replays the saved conversation to the client as the protocol requires, and keeps the chat's model. A long chat is shortened before its first request after a reload.
+- Chats were lost when the ACP server restarted, because it never announced `session/load`. It now does, replays the saved conversation to the client as the protocol requires, and keeps the chat's model. Before its first request after a reload, a long chat has its earlier, finished exchanges summarized; a last task that was interrupted is kept whole, so a very large one can still be over the model's limit.
 - Context compression crashed with `IndexError` when the last message alone was larger than the recent-history budget.
 
 ### Changed
