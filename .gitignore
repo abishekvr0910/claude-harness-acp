@@ -14,7 +14,7 @@ build/
 *.sqlite
 *.sqlite3
 
-# node (the OpenClaw adapter) — also covered by adapters/openclaw/.gitignore
+# build output
 node_modules/
 dist/
 
