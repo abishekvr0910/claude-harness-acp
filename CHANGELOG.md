@@ -2,7 +2,7 @@
 
 All notable changes to `claude-harness-acp` are documented in this file.
 
-## [Unreleased]
+## [0.1.2] - 2026-12-25
 
 ### Fixed
 - Chats were lost when the ACP server restarted, because it never announced `session/load`. It now does, replays the saved conversation to the client as the protocol requires, and keeps the chat's model. A long chat is shortened before its first request after a reload.
